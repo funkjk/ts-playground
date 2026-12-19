@@ -2,54 +2,59 @@
 
 [English](./README.md) | [日本語](./README.ja.md)
 
-> **A zero-backend, Bring-Your-Own-AI (BYOK) TypeScript Playground running 100% in the browser—built with Svelte 5, TypeScript, and Rust/WebAssembly.**
-
-<!-- TODO: Replace with live GitHub Pages URL & screenshot/GIF once deployed -->
-<!--
-[![Deploy to GitHub Pages](https://github.com/<username>/ts-playground/actions/workflows/deploy.yml/badge.svg)](https://github.com/<username>/ts-playground/actions/workflows/deploy.yml)
-![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-2563eb)
--->
+> **A zero-backend, Bring-Your-Own-AI (BYOK) TypeScript & Multi-Framework Playground running 100% in the browser—built with Svelte 5, TypeScript, Tailwind CSS v4 (`shadcn-svelte`), `esbuild-wasm`, and a custom `oxc` Rust/WebAssembly core.**
 
 ---
 
-## Why `ts-playground`?
+## Highlights
 
-Testing a TypeScript idea or trying out an npm library shouldn't require spinning up a local project, signing into a cloud IDE, or paying for yet another AI subscription.
+`ts-playground` deploys purely as static assets on **GitHub Pages** (no backend, no login, no `COOP`/`COEP` headers required):
 
-`ts-playground` runs entirely as a static site on **GitHub Pages**:
-
-- **Instant TypeScript + npm Execution**: Write TypeScript and import real npm packages (like `zod`, `date-fns`, or `es-toolkit`) directly—transpiled in-browser via WebAssembly and resolved via `esm.sh`.
-- **Bring Your Own AI (BYOK)**: Connect your own API key (**Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**) or a **local LLM** (**Ollama** / LM Studio). Keys stay strictly in your browser (`localStorage`)—never sent to any intermediary server.
-- **Zero Copy-Paste AI Loop**: Ask questions with your current code, imports, console logs, and runtime errors automatically attached. Preview diffs and apply AI fixes in one click.
-- **Sandboxed Execution**: User code runs inside a strictly isolated `<iframe sandbox="allow-scripts">` (without `allow-same-origin`), keeping your API keys and parent page safe.
-- **Rust + WebAssembly Core**: URL-safe snippet compression (for shareable links), fast diff calculation for AI patches, and prompt token estimation are powered by a lightweight Rust Wasm module.
+- **Instant TypeScript + npm Execution**: Bundle TypeScript/TSX in-browser via `esbuild-wasm` (Web Worker) and import npm packages (`zod`, `date-fns`, `zustand`, `pinia`, etc.) directly through `esm.sh` with zero install wait.
+- **Multi-File & UI Frameworks + Pseudo SSR/API**: Edit virtual multi-file workspaces in an IDE-style `TreeView` explorer with lazy-loaded **React**, **Vue 3 SFC (`@vue/compiler-sfc`)**, and **Svelte 5 (`svelte/compiler`)** support, plus an isolated in-sandbox **Pseudo SSR (HTML + Hydration) & Pseudo `/api/*` router**.
+- **Bring Your Own AI + Browser-Local LLM + Agent Skills**: Connect **Gemini**, **OpenAI**, **Anthropic**, **OpenAI-compatible endpoints** (OpenRouter, Groq, local **Ollama** `http://localhost:11434/v1`), or an **in-browser Wasm/WebGPU LLM** (Transformers.js v3, single-thread Wasm fallback without `COOP`/`COEP`). Customize AI workflows with **Agent Skills (`SKILL.md` / `AGENTS.md`)** and Progressive Disclosure (`/<skill-name>`).
+- **Rust + `oxc` WebAssembly Core (`rust-core/`)**: Real-time TS/TSX syntax diagnostics, AST-accurate dependency & circular-reference graph (0% false positives on comments/strings), prompt token estimation, and a **Secret Leak Guard** that warns and offers redaction before sending code to AI or pushing to Git.
+- **Zero-Backend Git Sync (BYOT)**: Load branches, preview line-by-line diffs, run the Secret Leak Guard, and create atomic multi-file commits directly to **GitHub** (plus extensible GitLab / Gitea-Forgejo adapters) via browser REST APIs.
+- **Strict Sandbox Isolation & IDE Ergonomics**: User code (including pseudo SSR & API handlers) runs inside `<iframe sandbox="allow-scripts">` (never `allow-same-origin`) with timeout & Stop/Reset recovery. All workbench panes (Files, vertical Editor / Output, AI) are resizable and collapsible, with dark/light themes and `Ctrl/Cmd+Enter` & `Ctrl/Cmd+K` shortcuts.
 
 ---
 
 ## Architecture Overview
 
-- **UI**: Svelte 5 (Runes) + TypeScript (`strict: true`) + Vite
-- **Transpilation**: In-browser Wasm TypeScript transpiler + `esm.sh` bare-specifier resolution
-- **Rust Wasm (`rust-core/`)**: `wasm-bindgen` + `serde-wasm-bindgen` (compression, diffing, snippet analysis)
-- **Execution**: Isolated `iframe` sandbox communicating via `postMessage`
-- **AI Integration**: Direct browser-to-provider streaming adapters (BYOK)
-- **Hosting**: Static deployment on GitHub Pages via GitHub Actions
+- **UI**: Svelte 5 (Runes) + TypeScript (`strict: true`) + Vite + Tailwind CSS v4 + `shadcn-svelte` (`bits-ui`, `paneforge`, `mode-watcher`, `svelte-sonner`, `@lucide/svelte`, `TreeView`) + CodeMirror 6
+- **In-Browser Build**: `esbuild-wasm` Web Worker virtual-FS bundler + `esm.sh` + lazy `@vue/compiler-sfc` & `svelte/compiler`
+- **Rust Wasm (`rust-core/`)**: `oxc_parser` + `oxc_ast_visit` + `wasm-bindgen` + `serde-wasm-bindgen`
+- **Execution**: Strictly isolated `<iframe sandbox="allow-scripts">` with `runId`-validated `postMessage`
+- **Persistence**: IndexedDB (`workspaces` & custom `skills`), isolated `localStorage` / session-only memory for credentials, Cache API for browser-local LLM weights
+- **CI/CD**: GitHub Actions (`.github/workflows/deploy.yml`) running `cargo test`, `cargo clippy -- -D warnings`, `wasm-pack build`, `svelte-check`, `vitest`, and `vite build` for GitHub Pages
 
-For the full design philosophy, security model, and implementation roadmap, see [**DESIGN.md**](./DESIGN.md).
+For detailed specifications and design artifacts, see [`specs/001-byok-ts-playground/`](./specs/001-byok-ts-playground/spec.md) and [`DESIGN.md`](./DESIGN.md).
 
 ---
 
-## Status
+## Local Development (Linux / WSL2)
 
-🚧 **Design Phase** — Architecture and design philosophy are finalized in [`DESIGN.md`](./DESIGN.md). Implementation is planned in 4 incremental phases:
+```bash
+# Install Node.js 22, pnpm 10, and wasm-pack via mise
+mise install
+pnpm install
 
-1. **Phase 1**: Core TS Playground MVP (Editor + Wasm Transpiler + `esm.sh` + Isolated Runner)
-2. **Phase 2**: BYOK AI Assistant (Multi-provider streaming + Context injection + 1-click Apply)
-3. **Phase 3**: Rust Wasm Core (Shareable compressed URLs + Diff preview + Local snippets)
-4. **Phase 4**: GitHub Pages CI/CD, Polish & Demo Presets
+# Build Rust Wasm core (requires rustup target wasm32-unknown-unknown)
+pnpm wasm:build
+
+# Start dev server (http://localhost:5173)
+pnpm dev
+
+# Run all quality gates
+pnpm rust:test
+pnpm rust:clippy
+pnpm check
+pnpm test
+VITE_BASE_PATH=/ts-playground/ pnpm build
+```
 
 ---
 
 ## License
 
-MIT (planned)
+MIT

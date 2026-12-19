@@ -1,1 +1,34 @@
+# Dependencies & caches
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+coverage/
+test-results/
+playwright-report/
+
+# Rust & Wasm artifacts
+target/
+rust-core/target/
+rust-core/pkg/
+src/lib/wasm/pkg/
+*.rs.bk
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Temporary & local scratch
 tmp/
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

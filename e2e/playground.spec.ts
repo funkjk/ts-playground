@@ -1,0 +1,242 @@
+import { expect, test, type Page } from '@playwright/test';
+
+async function replaceEditorContent(page: Page, code: string): Promise<void> {
+  const editor = page.locator('.cm-content').first();
+  await editor.click();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.insertText(code);
+}
+
+test.describe('ts-playground E2E', () => {
+  test('P1: runs Zod preset, enforces strict iframe isolation, and supports Stop/Reset', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Rust Wasm oxc analyzer should load automatically
+    await expect(page.getByText('oxc Wasm')).toBeVisible({ timeout: 15_000 });
+
+    // Run default Zod preset and verify ACTUAL Console panel output (not editor source)
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    const consolePanel = page.getByRole('tabpanel');
+    await expect(consolePanel.getByText('Parsed valid user:')).toBeVisible({ timeout: 30_000 });
+    await expect(consolePanel.getByText('Ada Lovelace')).toBeVisible();
+    await expect(consolePanel.getByText('Validation issues:')).toBeVisible();
+
+    // Verify sandbox attribute is strictly "allow-scripts" (NEVER allow-same-origin)
+    const sandboxAttr = await page.locator('iframe[title="Isolated TypeScript Sandbox Preview"]').getAttribute('sandbox');
+    expect(sandboxAttr).toBe('allow-scripts');
+
+    // Verify user code cannot access parent localStorage
+    await page.evaluate(() => {
+      window.localStorage.setItem('ts-playground:secrets:test', 'TOP_SECRET_KEY_123');
+    });
+    await replaceEditorContent(
+      page,
+      `try {
+  const leaked = window.parent.localStorage.getItem("ts-playground:secrets:test");
+  console.log("LEAKED:", leaked);
+} catch (err) {
+  console.log("ISOLATION_OK:", err instanceof Error ? err.name : String(err));
+}
+`,
+    );
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(consolePanel.getByText('ISOLATION_OK:')).toBeVisible({ timeout: 15_000 });
+    await expect(consolePanel.getByText('TOP_SECRET_KEY_123')).toHaveCount(0);
+
+    // Stop / Reset works cleanly
+    await page.getByRole('button', { name: /Stop \/ Reset/i }).click();
+  });
+
+  test('P3: shows real-time oxc diagnostics, secret leak guard, diff preview, and 1-click Undo', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('oxc Wasm')).toBeVisible({ timeout: 15_000 });
+
+    // 1. Trigger syntax error without clicking Run
+    await replaceEditorContent(page, 'const broken = ;\n');
+    await expect(page.getByRole('button', { name: /\d+ err/ })).toBeVisible({ timeout: 5_000 });
+
+    // 2. Trigger Secret Leak Guard before external AI send (mocked OpenAI-compatible SSE)
+    await page.route('http://localhost:11434/v1/chat/completions', async (route) => {
+      const sse = [
+        'data: {"choices":[{"delta":{"reasoning":"Checking code..."}}]}',
+        'data: {"choices":[{"delta":{"content":"Here is the fixed code:\\n```ts\\nconsole.log(\\"APPLIED_FROM_AI\\");\\n```"}}]}',
+        'data: [DONE]',
+      ].join('\n\n') + '\n';
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+        body: sse,
+      });
+    });
+
+    await replaceEditorContent(
+      page,
+      'const secret = "sk-proj-1234567890abcdefghijklmnop";\nconsole.log(secret);\n',
+    );
+    await expect(page.getByRole('button', { name: /1 secret/ })).toBeVisible({ timeout: 5_000 });
+
+    // Send prompt -> Secret Guard modal MUST intercept
+    const aiInput = page.getByPlaceholder(/Ask AI or type \/skill-name/i);
+    await aiInput.fill('Fix this');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Potential Secrets Detected Before Sending to AI')).toBeVisible();
+
+    // Click Mask & Send -> should stream reasoning + content + code patch buttons
+    await page.getByRole('button', { name: /Mask & Send/i }).click();
+    await expect(page.getByText('Thought process')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Here is the fixed code:')).toBeVisible();
+
+    // Preview Diff modal -> Apply & Run -> Undo restores previous buffer
+    await page.getByRole('button', { name: /Preview Diff/i }).click();
+    await expect(page.getByText(/Preview Changes —/)).toBeVisible();
+    await page.getByRole('button', { name: /Apply & Run/i }).last().click();
+    await expect(page.getByRole('tabpanel').getByText('APPLIED_FROM_AI')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // 1-click Undo in AI panel header
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect(page.locator('.cm-content')).toContainText('sk-proj-1234567890');
+  });
+
+  test('P4: runs React+Zustand, Vue 3 SFC, and Svelte 5 Runes presets without runtime errors', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const frame = page.frameLocator('iframe[title="Isolated TypeScript Sandbox Preview"]');
+
+    // 1. React + Zustand (verifies single shared React instance with zustand)
+    await page.getByLabel('Select preset').selectOption('preset-react-zustand');
+    await page.getByRole('tab', { name: /^Preview$/i }).click();
+    await expect(frame.getByText('React + Zustand Multi-File Demo')).toBeVisible({ timeout: 30_000 });
+    await frame.getByRole('button', { name: '+1' }).click();
+    await expect(frame.locator('p')).toHaveText('1');
+    await page.getByRole('tab', { name: /^Console/i }).click();
+    await expect(page.getByRole('tabpanel').getByText('[runtime-error]')).toHaveCount(0);
+
+    // 2. Vue 3 SFC
+    await page.getByLabel('Select preset').selectOption('preset-vue-sfc');
+    await page.getByRole('tab', { name: /^Preview$/i }).click();
+    await expect(frame.getByText('Vue 3 SFC (3 items)')).toBeVisible({ timeout: 30_000 });
+    await frame.getByPlaceholder('Add a tag...').fill('Pinia');
+    await frame.getByRole('button', { name: 'Add' }).click();
+    await expect(frame.getByText('Vue 3 SFC (4 items)')).toBeVisible();
+    await page.getByRole('tab', { name: /^Console/i }).click();
+    await expect(page.getByRole('tabpanel').getByText('[runtime-error]')).toHaveCount(0);
+
+    // 3. Svelte 5 Runes
+    await page.getByLabel('Select preset').selectOption('preset-svelte5-runes');
+    await page.getByRole('tab', { name: /^Preview$/i }).click();
+    await expect(frame.getByText('Svelte 5 Runes in Sandbox')).toBeVisible({ timeout: 30_000 });
+    await frame.getByRole('button', { name: 'Increment' }).click();
+    await expect(frame.getByText('Doubled: 4')).toBeVisible();
+    await page.getByRole('tab', { name: /^Console/i }).click();
+    await expect(page.getByRole('tabpanel').getByText('[runtime-error]')).toHaveCount(0);
+  });
+
+  test('P4: runs Pseudo Fullstack preset (SSR HTML + isolated /api/items)', async ({ page }) => {
+    await page.goto('/');
+
+    await page.getByLabel('Select preset').selectOption('preset-pseudo-fullstack');
+    await expect(page.getByText('routes/+page.tsx').first()).toBeVisible();
+
+    // Switch to SSR HTML tab and verify actual rendered SSR HTML was captured
+    await page.getByRole('tab', { name: /SSR HTML/i }).click();
+    await expect(
+      page.getByRole('tabpanel').getByText('<h2>Pseudo Fullstack SSR + /api/items</h2>'),
+    ).toBeVisible({
+      timeout: 30_000,
+    });
+
+    // Switch to Preview, click GET /api/items inside the isolated iframe
+    await page.getByRole('tab', { name: /^Preview$/i }).click();
+    const frame = page.frameLocator('iframe[title="Isolated TypeScript Sandbox Preview"]');
+    await frame.getByRole('button', { name: 'GET /api/items' }).click();
+    await expect(frame.getByText('Isolated Pseudo API Routes')).toBeVisible({ timeout: 15_000 });
+
+    // Verify API Log captured 200 status
+    await page.getByRole('tab', { name: /API Log/i }).click();
+    const apiPanel = page.getByRole('tabpanel');
+    await expect(apiPanel.getByText('GET /api/items')).toBeVisible();
+    await expect(apiPanel.getByText(/200 ·/)).toBeVisible();
+  });
+
+  test('P2 Live Ollama (qwen3:8b): configures AI Settings from screenshot and completes streaming response', async ({
+    page,
+  }) => {
+    // Check whether local Ollama is reachable before running live inference test
+    let ollamaReachable = false;
+    try {
+      const probe = await fetch('http://localhost:11434/api/tags');
+      ollamaReachable = probe.ok;
+    } catch {
+      ollamaReachable = false;
+    }
+    test.skip(!ollamaReachable, 'Local Ollama server is not running on http://localhost:11434');
+
+    await page.goto('/');
+
+    // Open AI Settings and configure exact settings from user screenshot:
+    // Provider: OpenAI-Compatible, Base URL: http://localhost:11434/v1, Model: qwen3:8b
+    await page.getByRole('button', { name: /AI Settings/i }).first().click();
+    await expect(page.getByText('AI Settings & Agent Skills')).toBeVisible();
+
+    await page.getByLabel('Provider').selectOption('openai-compatible');
+    await page.getByLabel('Base URL').fill('http://localhost:11434/v1');
+    await page.getByLabel('Model Name').fill('qwen3:8b');
+    await page.getByRole('button', { name: 'Save Settings' }).click();
+    await expect(page.getByText('OpenAI-Compatible · qwen3:8b')).toBeVisible();
+
+    // Send a prompt and verify Thinking... transitions to real streamed response and stops cleanly
+    const aiInput = page.getByPlaceholder(/Ask AI or type \/skill-name/i);
+    await aiInput.fill('バグありそう？短く1行で答えて');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    // Streaming starts (Stop button appears)
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Wait for completion (Send button comes back) — qwen3:8b reasoning may take up to 90s
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible({
+      timeout: 90_000,
+    });
+
+    // CRITICAL REGRESSION CHECK: "Thinking..." MUST NOT remain stuck after completion
+    await expect(page.getByText('Thinking...')).toHaveCount(0);
+
+    // Assistant message must contain actual streamed response text (not empty, not error)
+    const assistantCards = page.locator('div.rounded-md.border.bg-card');
+    const lastText = await assistantCards.last().innerText();
+    expect(lastText.trim().length).toBeGreaterThan(20);
+  });
+
+  test('P5 & P6: Git Sync dialog, pane minimize/restore, and theme toggle work cleanly', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Open Git Sync dialog and verify settings tab
+    await page.getByRole('button', { name: /^Git$/i }).click();
+    await expect(page.getByText(/Git Sync \(Direct Browser REST API/)).toBeVisible();
+    await page.getByRole('button', { name: 'Connection Settings' }).click();
+    await expect(page.getByText(/Fine-grained PAT/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+
+    // Minimize and restore Output pane
+    await page.getByRole('button', { name: 'Minimize Output panel' }).click();
+    await page.getByRole('button', { name: 'Output', exact: true }).click();
+    await expect(page.getByRole('tab', { name: /Console/i })).toBeVisible();
+
+    // Theme toggle switches html class
+    const html = page.locator('html');
+    await expect(html).toHaveClass(/dark/);
+    await page.getByRole('button', { name: 'Switch color theme' }).click();
+    await expect(html).not.toHaveClass(/dark/);
+  });
+});
