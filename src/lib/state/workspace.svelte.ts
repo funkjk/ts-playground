@@ -98,6 +98,32 @@ class WorkspaceState {
     return entry;
   }
 
+  /**
+   * Applies one or more AI code proposals atomically under a single Undo snapshot
+   * so 1-click Undo restores all modified files at once.
+   */
+  applyAiPatches(
+    patches: Array<{ filePath: string; proposedCode: string }>,
+  ): { entry: EditorUndoEntry; appliedPaths: string[] } {
+    const firstTarget =
+      patches[0] && this.current.files[patches[0].filePath]
+        ? patches[0].filePath
+        : this.activeFile;
+    const entry = this.pushUndoSnapshot('ai-patch', firstTarget);
+    const appliedPaths: string[] = [];
+
+    for (const patch of patches) {
+      const normalized = this.current.files[patch.filePath] ? patch.filePath : this.activeFile;
+      this.updateFileContent(normalized, patch.proposedCode);
+      if (!appliedPaths.includes(normalized)) {
+        appliedPaths.push(normalized);
+      }
+      this.activeFile = normalized;
+    }
+
+    return { entry, appliedPaths };
+  }
+
   undoLastApply(): EditorUndoEntry | null {
     const entry = this.undoStack.pop();
     if (!entry) return null;

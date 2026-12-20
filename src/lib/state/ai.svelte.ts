@@ -5,6 +5,7 @@ import {
   type AiMessage,
   type AiProviderConfig,
   type AiProviderId,
+  type EditorUndoEntry,
   type SecretFinding,
   type SecretStorageMode,
 } from '$lib/types/domain';
@@ -60,6 +61,7 @@ class AiState {
   });
 
   apiKey = $state<string>(loadSecret(`ai:${uiState.prefs.ai.providerId}`));
+  autoApply = $state<boolean>(uiState.prefs.ai.autoApply);
   browserModelStatusText = $state<string>('');
 
   contextSelection = $state<AiContextSelection>({
@@ -132,6 +134,11 @@ class AiState {
   clearApiKey(): void {
     this.apiKey = '';
     deleteSecret(`ai:${this.config.providerId}`);
+  }
+
+  setAutoApply(enabled: boolean): void {
+    this.autoApply = enabled;
+    this.persistConfig();
   }
 
   async refreshBrowserCacheSummary(): Promise<void> {
@@ -221,6 +228,7 @@ class AiState {
         findings: SecretFinding[];
         maskedFiles: Record<string, string>;
       }>;
+      onAutoApplied?: (info: { appliedPaths: string[]; entry: EditorUndoEntry }) => void;
     },
   ): Promise<void> {
     const trimmed = promptText.trim();
@@ -345,6 +353,13 @@ class AiState {
       const reactiveMsg = getReactiveAssistant();
       if (reactiveMsg) {
         reactiveMsg.patches = extractCodePatches(reactiveMsg.content, workspaceState.activeFile);
+        if (this.autoApply && reactiveMsg.patches.length > 0 && !reactiveMsg.error) {
+          const applied = workspaceState.applyAiPatches(reactiveMsg.patches);
+          for (const patch of reactiveMsg.patches) {
+            patch.applied = true;
+          }
+          options?.onAutoApplied?.(applied);
+        }
       }
     } catch (err) {
       const reactiveMsg = getReactiveAssistant();
@@ -380,6 +395,7 @@ class AiState {
       baseUrl: this.config.baseUrl,
       model: this.config.model,
       secretStorageMode: this.config.secretStorageMode as SecretStorageMode,
+      autoApply: this.autoApply,
     };
     uiState.persist();
   }

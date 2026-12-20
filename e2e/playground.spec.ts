@@ -104,6 +104,52 @@ test.describe('ts-playground E2E', () => {
     await expect(page.locator('.cm-content')).toContainText('sk-proj-1234567890');
   });
 
+  test('P2: opt-in Auto-Apply overwrites editor without auto-running and preserves 1-click Undo', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('oxc Wasm')).toBeVisible({ timeout: 15_000 });
+
+    // Default must be Auto-Apply OFF
+    const autoApplyBtn = page.getByRole('button', { name: /Auto-Apply/i });
+    await expect(autoApplyBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(autoApplyBtn).toContainText('OFF');
+
+    // Enable Auto-Apply
+    await autoApplyBtn.click();
+    await expect(autoApplyBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(autoApplyBtn).toContainText('ON');
+
+    await replaceEditorContent(page, 'console.log("ORIGINAL_BEFORE_AUTO_APPLY");\n');
+
+    await page.route('http://localhost:11434/v1/chat/completions', async (route) => {
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"Updated code:\\n```ts\\nconsole.log(\\"AUTO_APPLIED_ONLY\\");\\n```"}}]}',
+        'data: [DONE]',
+      ].join('\n\n') + '\n';
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+        body: sse,
+      });
+    });
+
+    const aiInput = page.getByPlaceholder(/Ask AI or type \/skill-name/i);
+    await aiInput.fill('Update log message');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    // Editor should automatically update with proposed code
+    await expect(page.locator('.cm-content')).toContainText('AUTO_APPLIED_ONLY', { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Applied', exact: true })).toBeVisible();
+
+    // Must NOT auto-run
+    await expect(page.getByRole('tabpanel').getByText('AUTO_APPLIED_ONLY')).toHaveCount(0);
+
+    // 1-click Undo reverts cleanly back to original code
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
+    await expect(page.locator('.cm-content')).toContainText('ORIGINAL_BEFORE_AUTO_APPLY');
+  });
+
   test('P4: runs React+Zustand, Vue 3 SFC, and Svelte 5 Runes presets without runtime errors', async ({
     page,
   }) => {

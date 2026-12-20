@@ -17,6 +17,7 @@
   let draftModel = $state('');
   let draftApiKey = $state('');
   let draftPersistKey = $state(false);
+  let draftAutoApply = $state(false);
 
   let skillMarkdown = $state(`---\nname: my-skill\ndescription: Custom instructions for TypeScript refactoring.\n---\n\nAlways prefer explicit return types and concise helper functions.\n`);
 
@@ -26,6 +27,7 @@
       draftModel = aiState.config.model;
       draftApiKey = aiState.apiKey;
       draftPersistKey = aiState.config.secretStorageMode === 'persistent';
+      draftAutoApply = aiState.autoApply;
       void aiState.refreshBrowserCacheSummary();
     }
   });
@@ -47,6 +49,7 @@
       },
       draftApiKey,
     );
+    aiState.setAutoApply(draftAutoApply);
     toast.success('AI settings saved in browser.');
     uiState.aiSettingsOpen = false;
   }
@@ -212,6 +215,16 @@
           <Switch bind:checked={draftPersistKey} aria-label="Persist API key in localStorage" />
         </div>
       {/if}
+
+      <div class="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2">
+        <div>
+          <div class="font-medium text-foreground">Auto-apply AI code proposals</div>
+          <div class="text-[11px] text-muted-foreground">
+            Default Off. When On, code blocks from AI replies overwrite the editor automatically without auto-running. 1-click Undo is always preserved.
+          </div>
+        </div>
+        <Switch bind:checked={draftAutoApply} aria-label="Auto-apply AI code proposals" />
+      </div>
     </div>
   {:else}
     <div class="space-y-3 text-xs">

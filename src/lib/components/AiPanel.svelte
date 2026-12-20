@@ -10,6 +10,7 @@
     Square,
     Trash2,
     Undo2,
+    Zap,
   } from '@lucide/svelte';
   import { toast } from 'svelte-sonner';
   import Button from '$lib/components/ui/button/Button.svelte';
@@ -43,6 +44,23 @@
     }
   });
 
+  function handleAutoApplied(info: { appliedPaths: string[] }): void {
+    analysisState.scheduleAnalyze();
+    const label = info.appliedPaths.join(', ');
+    toast.success(`Auto-applied changes to ${label}`, {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          const restored = workspaceState.undoLastApply();
+          if (restored) {
+            analysisState.scheduleAnalyze();
+            toast.info(`Reverted ${restored.targetFile}`);
+          }
+        },
+      },
+    });
+  }
+
   async function submitPrompt(promptOverride?: string, explicitSkills?: string[]): Promise<void> {
     const text = (promptOverride ?? inputText).trim();
     if (!text) return;
@@ -52,6 +70,7 @@
       explicitSkills,
       detectedPackages: analysisState.detectedPackageNames,
       secretScanner: scanAndMaskWorkspaceSecrets,
+      onAutoApplied: handleAutoApplied,
     });
   }
 
@@ -64,6 +83,7 @@
       overrideFiles: pending.maskedCodeByFile,
       bypassSecretCheck: true,
       detectedPackages: analysisState.detectedPackageNames,
+      onAutoApplied: handleAutoApplied,
     });
     toast.success('Sent prompt with detected secrets redacted.');
   }
@@ -76,6 +96,7 @@
       explicitSkills: pending.explicitSkills,
       bypassSecretCheck: true,
       detectedPackages: analysisState.detectedPackageNames,
+      onAutoApplied: handleAutoApplied,
     });
   }
 
@@ -162,13 +183,25 @@
 
   <!-- Target transparency & context pills -->
   <div class="space-y-1.5 border-b border-border bg-muted/25 px-2.5 py-2 text-[11px]">
-    <div class="flex items-center justify-between gap-1">
-      <Badge variant={aiState.activeAdapter.sendsDataExternally ? 'outline' : 'success'} class="max-w-full truncate">
+    <div class="flex items-center justify-between gap-1.5">
+      <Badge variant={aiState.activeAdapter.sendsDataExternally ? 'outline' : 'success'} class="min-w-0 truncate">
         {#if !aiState.activeAdapter.sendsDataExternally}
           <ShieldCheck class="h-3 w-3 shrink-0" />
         {/if}
         <span class="truncate">{aiState.targetLabel}</span>
       </Badge>
+      <button
+        type="button"
+        aria-pressed={aiState.autoApply}
+        onclick={() => aiState.setAutoApply(!aiState.autoApply)}
+        title="Automatically apply AI code proposals to the editor without auto-running (1-click Undo remains available)"
+        class="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer transition-colors {aiState.autoApply
+          ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+          : 'border-border text-muted-foreground hover:text-foreground'}"
+      >
+        <Zap class="h-3 w-3" />
+        <span>Auto-Apply {aiState.autoApply ? 'ON' : 'OFF'}</span>
+      </button>
     </div>
 
     <div class="flex flex-wrap items-center gap-1">

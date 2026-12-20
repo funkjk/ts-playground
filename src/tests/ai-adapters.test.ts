@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyAiError, formatHttpError, parseSseStream } from '$lib/ai/errors';
 import { extractCodePatches } from '$lib/ai/patch-extractor';
 import { streamOpenAiCompatible } from '$lib/ai/providers/openai';
+import { DEFAULT_PREFS } from '$lib/storage/prefs';
 
 describe('AI adapters error classification & SSE parsing', () => {
   afterEach(() => {
@@ -106,5 +107,9 @@ describe('AI adapters error classification & SSE parsing', () => {
     expect(patches).toHaveLength(2);
     expect(patches[0]?.filePath).toBe('src/utils.ts');
     expect(patches[1]?.filePath).toBe('main.ts');
+  });
+
+  it('defaults AI Auto-Apply preference to opt-in OFF', () => {
+    expect(DEFAULT_PREFS.ai.autoApply).toBe(false);
   });
 });

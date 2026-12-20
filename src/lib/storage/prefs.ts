@@ -18,6 +18,7 @@ export interface StoredAiPrefs {
   baseUrl: string;
   model: string;
   secretStorageMode: SecretStorageMode;
+  autoApply: boolean;
 }
 
 export interface StoredGitPrefs {
@@ -53,6 +54,7 @@ export const DEFAULT_PREFS: AppPrefs = {
     baseUrl: 'http://localhost:11434/v1',
     model: 'qwen2.5-coder:7b',
     secretStorageMode: 'session',
+    autoApply: false,
   },
   git: {
     provider: 'github',

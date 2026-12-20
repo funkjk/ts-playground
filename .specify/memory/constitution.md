@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-Version change: 1.2.0 → 1.3.0 (standardized UI library ecosystem in Principle VI: Tailwind CSS v4 + shadcn-svelte / bits-ui / paneforge / mode-watcher / svelte-sonner / @lucide/svelte)
+Version change: 1.3.0 → 1.4.0 (allowed opt-in Auto-Apply for AI patches in Principle VIII while preserving default OFF and mandatory 1-click Undo snapshot)
 Modified principles:
-  - VI. デザイン一貫性 (established single Svelte 5 UI library stack and prohibited mixing competing UI frameworks)
+  - VIII. AI 支援の可逆性（Human-in-the-Loop） (allow opt-in Auto-Apply toggle defaulting to OFF; auto-apply only updates editor without auto-run, and always captures a 1-click Undo snapshot)
 Added sections: N/A
 Removed sections: N/A
 Templates note: Spec Kit v1.5.2 templates read constitution.md dynamically at runtime; no template files modified.
@@ -46,7 +46,7 @@ Follow-up TODOs: None
 理由：サンドボックス破りによる API キー漏洩や外部障害・無限ループによる利用不能を防ぎ、GitHub Pages だけで誰でも安全かつ安定して動かせることを構造的に保証するためである。
 
 ### VIII. AI 支援の可逆性（Human-in-the-Loop）
-AI が生成したコード変更をユーザーの明示的な確認なしにエディタへ自動上書きしてはならない。すべての AI パッチ適用はユーザーの明示操作（Apply）を必須とし、適用前のコードへ即座に戻せる 1 クリック Undo を必ず備えなければならない。また Phase 3 以降は、適用前の行単位差分プレビューを提供する。理由：AI の誤提案や意図しない破壊的書き換えからユーザーの作業コードを守り、安心して反復できる開発体験を維持するためである。
+AI が生成したコード変更はデフォルトではユーザーの明示操作（Apply）でのみエディタへ反映する。ユーザーが明示的に **Auto-Apply（自動適用）トグル** を有効化した場合に限り、AI 応答完了時の自動上書きを許可する（デフォルト OFF、自動実行 Run は行わない）。明示 Apply・Auto-Apply のいずれの場合も、適用前の全ファイル状態へ即座に戻せる **1 クリック Undo スナップショット** を必ず作成し、差分プレビュー機能も維持しなければならない。理由：デフォルトの安全性を守りつつ高速な反復体験を両立し、意図しない書き換えから即座に復帰できるようにするためである。
 
 ## 開発制約
 
@@ -92,4 +92,4 @@ AI が生成したコード変更をユーザーの明示的な確認なしに�
   - **PATCH**：表現の明確化、誤字修正、意味を変えない微調整
 - すべての機能仕様（`specs/*/spec.md`）および実装計画（`specs/*/plan.md`）は、Constitution Check において本憲法への準拠を検証しなければならず、やむを得ない逸脱は Complexity Tracking に根拠を明記する。
 
-**バージョン**: 1.3.0 | **制定日**: 2026-12-19 | **最終修正日**: 2026-12-19
+**バージョン**: 1.4.0 | **制定日**: 2026-12-19 | **最終修正日**: 2026-12-20
