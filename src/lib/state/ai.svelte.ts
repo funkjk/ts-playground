@@ -313,6 +313,8 @@ class AiState {
       createdAt: new Date().toISOString(),
       streaming: true,
       targetLabel: this.targetLabel,
+      retryPrompt: trimmed,
+      retryExplicitSkills: options?.explicitSkills ?? [],
       patches: [],
     };
 
@@ -381,6 +383,45 @@ class AiState {
       this.isStreaming = false;
       this.abortController = null;
     }
+  }
+
+  async retryMessage(
+    assistantMessageId: string,
+    options?: {
+      detectedPackages?: string[];
+      secretScanner?: (files: Record<string, string>) => Promise<{
+        findings: SecretFinding[];
+        maskedFiles: Record<string, string>;
+      }>;
+      onAutoApplied?: (info: { appliedPaths: string[]; entry: EditorUndoEntry }) => void;
+    },
+  ): Promise<void> {
+    if (this.isStreaming) return;
+    const idx = this.messages.findIndex((m) => m.id === assistantMessageId);
+    if (idx === -1) return;
+    const failedMsg = this.messages[idx];
+    if (!failedMsg || failedMsg.role !== 'assistant') return;
+
+    const prevMsg = idx > 0 ? this.messages[idx - 1] : undefined;
+    const promptText = failedMsg.retryPrompt ?? (prevMsg?.role === 'user' ? prevMsg.content : '');
+    if (!promptText.trim()) return;
+
+    const explicitSkills =
+      failedMsg.retryExplicitSkills ??
+      (prevMsg?.role === 'user' ? prevMsg.activeSkillNames : undefined) ??
+      [];
+
+    // Remove the failed assistant message (and its paired user message) so retry replaces it cleanly
+    const removeIds = new Set<string>([failedMsg.id]);
+    if (prevMsg && prevMsg.role === 'user' && prevMsg.content === promptText) {
+      removeIds.add(prevMsg.id);
+    }
+    this.messages = this.messages.filter((m) => !removeIds.has(m.id));
+
+    await this.sendMessage(promptText, {
+      ...options,
+      explicitSkills,
+    });
   }
 
   cancelStream(): void {

@@ -82,6 +82,18 @@
     updateViewport();
     window.addEventListener('resize', updateViewport);
 
+    const flushDraft = () => {
+      workspaceState.flushDraftSave();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        workspaceState.flushDraftSave();
+      }
+    };
+    window.addEventListener('pagehide', flushDraft);
+    window.addEventListener('beforeunload', flushDraft);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
     const detachShortcuts = attachGlobalShortcuts({
       onRun: runCurrent,
       onFocusAi: () => {
@@ -110,6 +122,9 @@
 
     return () => {
       window.removeEventListener('resize', updateViewport);
+      window.removeEventListener('pagehide', flushDraft);
+      window.removeEventListener('beforeunload', flushDraft);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       detachShortcuts();
     };
   });

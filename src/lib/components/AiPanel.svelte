@@ -4,6 +4,7 @@
     Check,
     Diff,
     Minus,
+    RotateCw,
     Send,
     Settings,
     ShieldCheck,
@@ -96,6 +97,14 @@
       explicitSkills: pending.explicitSkills,
       bypassSecretCheck: true,
       detectedPackages: analysisState.detectedPackageNames,
+      onAutoApplied: handleAutoApplied,
+    });
+  }
+
+  async function handleRetry(assistantMessageId: string): Promise<void> {
+    await aiState.retryMessage(assistantMessageId, {
+      detectedPackages: analysisState.detectedPackageNames,
+      secretScanner: scanAndMaskWorkspaceSecrets,
       onAutoApplied: handleAutoApplied,
     });
   }
@@ -196,7 +205,7 @@
         onclick={() => aiState.setAutoApply(!aiState.autoApply)}
         title="Automatically apply AI code proposals to the editor without auto-running (1-click Undo remains available)"
         class="inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium cursor-pointer transition-colors {aiState.autoApply
-          ? 'border-amber-500/60 bg-amber-500/15 text-amber-300'
+          ? 'border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
           : 'border-border text-muted-foreground hover:text-foreground'}"
       >
         <Zap class="h-3 w-3" />
@@ -303,6 +312,27 @@
                 {#if msg.error.hint}
                   <div class="mt-1 text-[11px] opacity-90">{msg.error.hint}</div>
                 {/if}
+                <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={aiState.isStreaming}
+                    onclick={() => void handleRetry(msg.id)}
+                  >
+                    <RotateCw class="h-3 w-3" />
+                    <span>Retry</span>
+                  </Button>
+                  {#if msg.error.code === 'missing_api_key' || msg.error.code === 'unauthorized' || msg.error.code === 'billing_or_credits'}
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onclick={() => (uiState.aiSettingsOpen = true)}
+                    >
+                      <Settings class="h-3 w-3" />
+                      <span>AI Settings</span>
+                    </Button>
+                  {/if}
+                </div>
               </div>
             {/if}
 

@@ -50,6 +50,33 @@ test.describe('ts-playground E2E', () => {
     await page.getByRole('button', { name: /Stop \/ Reset/i }).click();
   });
 
+  test('P3: persists edited workspace draft and saved snippets across immediate F5 reload', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.getByText('oxc Wasm')).toBeVisible({ timeout: 15_000 });
+
+    const markerCode = 'console.log("SURVIVED_F5_RELOAD_CHECK");\n';
+    await replaceEditorContent(page, markerCode);
+
+    // Reload immediately without waiting for debounce to verify pagehide/beforeunload sync flush
+    await page.reload();
+    await expect(page.locator('.cm-content')).toContainText('SURVIVED_F5_RELOAD_CHECK', {
+      timeout: 15_000,
+    });
+
+    // Save current workspace as a named snippet and verify it survives reload
+    await page.getByRole('button', { name: /^Snippets$/i }).click();
+    await page.getByPlaceholder('Snippet title...').fill('My F5 Test Snippet');
+    await page.getByRole('button', { name: /Save Current/i }).click();
+    await expect(page.getByText('My F5 Test Snippet').first()).toBeVisible();
+
+    await page.reload();
+    await page.getByRole('button', { name: /^Snippets$/i }).click();
+    await page.getByRole('button', { name: /Saved \(1\)/ }).click();
+    await expect(page.getByRole('dialog').getByText('My F5 Test Snippet')).toBeVisible();
+  });
+
   test('P3: shows real-time oxc diagnostics, secret leak guard, diff preview, and 1-click Undo', async ({
     page,
   }) => {
@@ -161,6 +188,48 @@ test.describe('ts-playground E2E', () => {
     // 1-click Undo reverts cleanly back to original code
     await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
     await expect(page.locator('.cm-content')).toContainText('ORIGINAL_BEFORE_AUTO_APPLY');
+  });
+
+  test('P2: failed AI request shows Retry button and resends cleanly on click', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('oxc Wasm')).toBeVisible({ timeout: 15_000 });
+
+    let attempt = 0;
+    await page.route('http://localhost:11434/v1/chat/completions', async (route) => {
+      attempt += 1;
+      if (attempt === 1) {
+        await route.fulfill({
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ error: { message: "model 'wrong-model' not found" } }),
+        });
+        return;
+      }
+      const sse = [
+        'data: {"choices":[{"delta":{"content":"Retry succeeded cleanly!"}}]}',
+        'data: [DONE]',
+      ].join('\n\n') + '\n';
+      await route.fulfill({
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' },
+        body: sse,
+      });
+    });
+
+    const aiInput = page.getByPlaceholder(/Ask AI or type \/skill-name/i);
+    await aiInput.fill('Create a dayjs sample');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+    await expect(page.getByText("HTTP 404: model 'wrong-model' not found")).toBeVisible({
+      timeout: 15_000,
+    });
+    const retryBtn = page.getByRole('button', { name: 'Retry', exact: true });
+    await expect(retryBtn).toBeVisible();
+
+    await retryBtn.click();
+    await expect(page.getByText('Retry succeeded cleanly!')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("HTTP 404: model 'wrong-model' not found")).toHaveCount(0);
+    expect(attempt).toBe(2);
   });
 
   test('P4: runs React+Zustand, Vue 3 SFC, and Svelte 5 Runes presets without runtime errors', async ({

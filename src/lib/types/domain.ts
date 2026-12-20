@@ -162,6 +162,8 @@ export interface AiMessage {
   targetLabel: string;
   attachedContext?: AiContextSelection;
   activeSkillNames?: string[];
+  retryPrompt?: string;
+  retryExplicitSkills?: string[];
   patches: CodePatchProposal[];
   error?: AiErrorInfo;
 }

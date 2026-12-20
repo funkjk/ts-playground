@@ -18,11 +18,46 @@ import {
 } from '$lib/storage/db';
 
 const DRAFT_ID = 'draft-current';
+const DRAFT_SYNC_BACKUP_KEY = 'ts-playground:draft-backup:v1';
+
+interface DraftSyncBackup {
+  workspace: Workspace;
+  activeFile: string;
+}
 
 export const ALL_PRESETS: Workspace[] = [...P1_PRESETS, ...P4_PRESETS];
 
 function cloneWorkspace(ws: Workspace): Workspace {
-  return structuredClone(ws);
+  // Unwrap Svelte 5 $state Proxies before cloning so structuredClone never throws DataCloneError
+  return structuredClone($state.snapshot(ws));
+}
+
+function readSyncDraftBackup(): DraftSyncBackup | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(DRAFT_SYNC_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DraftSyncBackup>;
+    if (!parsed.workspace || !parsed.workspace.files || Object.keys(parsed.workspace.files).length === 0) {
+      return null;
+    }
+    return {
+      workspace: parsed.workspace,
+      activeFile: typeof parsed.activeFile === 'string' ? parsed.activeFile : parsed.workspace.entryFile,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeSyncDraftBackup(workspace: Workspace, activeFile: string): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const payload: DraftSyncBackup = { workspace, activeFile };
+    window.localStorage.setItem(DRAFT_SYNC_BACKUP_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore quota errors; IndexedDB still holds the primary draft
+  }
 }
 
 class WorkspaceState {
@@ -52,12 +87,25 @@ class WorkspaceState {
   async init(): Promise<void> {
     const stored = await listStoredWorkspaces();
     this.savedWorkspaces = stored.filter((w) => w.kind !== 'draft');
-    const draft = await getStoredWorkspace(DRAFT_ID);
-    if (draft && Object.keys(draft.files).length > 0) {
-      this.current = cloneWorkspace(draft);
-      this.activeFile = draft.files[draft.entryFile]
-        ? draft.entryFile
-        : Object.keys(draft.files)[0]!;
+    const idbDraft = await getStoredWorkspace(DRAFT_ID);
+    const syncBackup = readSyncDraftBackup();
+
+    let restored: Workspace | undefined = idbDraft;
+    let restoredActiveFile: string | undefined = syncBackup?.activeFile;
+
+    if (syncBackup && (!idbDraft || syncBackup.workspace.updatedAt >= idbDraft.updatedAt)) {
+      restored = syncBackup.workspace;
+    }
+
+    if (restored && Object.keys(restored.files).length > 0) {
+      this.current = cloneWorkspace(restored);
+      if (restoredActiveFile && restored.files[restoredActiveFile]) {
+        this.activeFile = restoredActiveFile;
+      } else {
+        this.activeFile = restored.files[restored.entryFile]
+          ? restored.entryFile
+          : Object.keys(restored.files)[0]!;
+      }
     }
   }
 
@@ -79,6 +127,7 @@ class WorkspaceState {
   setActiveFile(path: string): void {
     if (this.current.files[path]) {
       this.activeFile = path;
+      this.scheduleDraftSave();
     }
   }
 
@@ -216,7 +265,7 @@ class WorkspaceState {
   }
 
   setGitMeta(meta: GitLinkMeta | null): void {
-    this.current.gitMeta = meta ? structuredClone(meta) : null;
+    this.current.gitMeta = meta ? structuredClone($state.snapshot(meta)) : null;
     if (meta) {
       this.current.kind = 'git';
     }
@@ -265,16 +314,25 @@ class WorkspaceState {
     return entry;
   }
 
+  flushDraftSave(): void {
+    if (this.draftTimer) {
+      clearTimeout(this.draftTimer);
+      this.draftTimer = null;
+    }
+    const draft: Workspace = {
+      ...cloneWorkspace(this.current),
+      id: DRAFT_ID,
+      kind: 'draft',
+    };
+    writeSyncDraftBackup(draft, this.activeFile);
+    void putStoredWorkspace(draft);
+  }
+
   private scheduleDraftSave(): void {
     if (this.draftTimer) clearTimeout(this.draftTimer);
     this.draftTimer = setTimeout(() => {
-      const draft: Workspace = {
-        ...cloneWorkspace(this.current),
-        id: DRAFT_ID,
-        kind: 'draft',
-      };
-      void putStoredWorkspace(draft);
-    }, 350);
+      this.flushDraftSave();
+    }, 250);
   }
 }
 

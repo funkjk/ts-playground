@@ -89,8 +89,12 @@ export async function getStoredWorkspace(id: string): Promise<Workspace | undefi
   );
 }
 
+function plainClone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 export async function putStoredWorkspace(workspace: Workspace): Promise<void> {
-  const clone = structuredClone(workspace);
+  const clone = plainClone(workspace);
   memoryWorkspaces.set(clone.id, clone);
   await withStore<IDBValidKey>(
     STORE_WORKSPACES,
@@ -120,7 +124,7 @@ export async function listStoredSkills(): Promise<AgentSkill[]> {
 }
 
 export async function putStoredSkill(skill: AgentSkill): Promise<void> {
-  const clone = structuredClone(skill);
+  const clone = plainClone(skill);
   memorySkills.set(clone.id, clone);
   await withStore<IDBValidKey>(
     STORE_SKILLS,
