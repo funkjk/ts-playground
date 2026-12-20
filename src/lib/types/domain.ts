@@ -1,5 +1,7 @@
 export type WorkspaceKind = 'preset' | 'local' | 'git' | 'draft';
 export type WorkspaceMode = 'ts' | 'react' | 'vue' | 'svelte' | 'pseudo-fullstack';
+export type WorkspaceExecutionMode = 'entry' | 'pseudo-fullstack';
+export type DetectedFramework = 'ts' | 'react' | 'vue' | 'svelte';
 
 export type FileLanguage =
   | 'ts'
@@ -36,6 +38,7 @@ export interface Workspace {
   title: string;
   kind: WorkspaceKind;
   mode: WorkspaceMode;
+  executionMode: WorkspaceExecutionMode;
   entryFile: string;
   files: Record<string, VirtualFile>;
   gitMeta: GitLinkMeta | null;
@@ -322,6 +325,62 @@ export function validateHttpUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+const FRAMEWORK_REACT_RE = /(?:from|import\s*\()\s*['"]react(?:-dom)?(?:\/|['"])/;
+const FRAMEWORK_VUE_RE = /(?:from|import\s*\()\s*['"]vue(?:\/|['"])/;
+const FRAMEWORK_SVELTE_RE = /(?:from|import\s*\()\s*['"]svelte(?:\/|['"])/;
+
+export function detectWorkspaceFramework(
+  files: Record<string, { content: string } | string>,
+): DetectedFramework {
+  const entries = Object.entries(files);
+  for (const [path, raw] of entries) {
+    const lower = path.toLowerCase();
+    const content = typeof raw === 'string' ? raw : raw.content;
+    if (lower.endsWith('.svelte') || FRAMEWORK_SVELTE_RE.test(content)) return 'svelte';
+  }
+  for (const [path, raw] of entries) {
+    const lower = path.toLowerCase();
+    const content = typeof raw === 'string' ? raw : raw.content;
+    if (lower.endsWith('.vue') || FRAMEWORK_VUE_RE.test(content)) return 'vue';
+  }
+  for (const [path, raw] of entries) {
+    const lower = path.toLowerCase();
+    const content = typeof raw === 'string' ? raw : raw.content;
+    if (lower.endsWith('.tsx') || lower.endsWith('.jsx') || FRAMEWORK_REACT_RE.test(content)) {
+      return 'react';
+    }
+  }
+  return 'ts';
+}
+
+export function normalizeStoredWorkspace(
+  raw: Partial<Workspace> & Pick<Workspace, 'id' | 'title' | 'entryFile' | 'files'>,
+): Workspace {
+  const now = new Date().toISOString();
+  const executionMode: WorkspaceExecutionMode =
+    raw.executionMode === 'pseudo-fullstack' || raw.mode === 'pseudo-fullstack'
+      ? 'pseudo-fullstack'
+      : 'entry';
+  const detected = detectWorkspaceFramework(raw.files);
+  const mode: WorkspaceMode = executionMode === 'pseudo-fullstack' ? 'pseudo-fullstack' : detected;
+  const entryFile = raw.files[raw.entryFile]
+    ? raw.entryFile
+    : Object.keys(raw.files)[0] ?? 'main.ts';
+
+  return {
+    id: raw.id,
+    title: raw.title || 'Untitled Workspace',
+    kind: raw.kind === 'draft' ? 'local' : (raw.kind ?? 'local'),
+    mode,
+    executionMode,
+    entryFile,
+    files: raw.files,
+    gitMeta: raw.gitMeta ?? null,
+    createdAt: raw.createdAt ?? now,
+    updatedAt: raw.updatedAt ?? now,
+  };
 }
 
 export function createId(prefix = 'id'): string {

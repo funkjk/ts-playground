@@ -1,5 +1,6 @@
 import {
   createId,
+  detectWorkspaceFramework,
   inferLanguageFromPath,
   type GitCommitDraft,
   type GitFileChange,
@@ -117,13 +118,10 @@ class GitState {
 
       const entryFile =
         paths.find((p) => /^(src\/)?(main|index|app)\.(ts|tsx|js|jsx)$/i.test(p)) ?? paths[0]!;
-      const mode = paths.some((p) => p.endsWith('.svelte'))
-        ? 'svelte'
-        : paths.some((p) => p.endsWith('.vue'))
-          ? 'vue'
-          : paths.some((p) => p.endsWith('.tsx') || p.endsWith('.jsx'))
-            ? 'react'
-            : 'ts';
+      const hasPseudoRoutes = paths.some((p) => /^routes\/.*(\+page\.|\+server\.)/i.test(p));
+      const executionMode = hasPseudoRoutes ? 'pseudo-fullstack' : 'entry';
+      const detectedFramework = detectWorkspaceFramework(files);
+      const mode = executionMode === 'pseudo-fullstack' ? 'pseudo-fullstack' : detectedFramework;
 
       const now = new Date().toISOString();
       const ws: Workspace = {
@@ -131,6 +129,7 @@ class GitState {
         title: `${this.owner}/${this.repo} (${this.branch})`,
         kind: 'git',
         mode,
+        executionMode,
         entryFile,
         files,
         gitMeta: {

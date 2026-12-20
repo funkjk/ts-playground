@@ -35,6 +35,14 @@
     void executionState.run();
   }
 
+  function handleWorkspaceLoadedFromTemplate(): void {
+    if (workspaceState.filePaths.length > 1 && filesPaneApi?.isCollapsed()) {
+      filesPaneApi.expand();
+      uiState.setPaneCollapsed('files', false);
+    }
+    runCurrent();
+  }
+
   function handleTogglePane(pane: 'files' | 'editor' | 'output' | 'ai'): void {
     if (uiState.isMobileViewport) {
       uiState.activeMobilePane = pane;
@@ -329,5 +337,5 @@
 </div>
 
 <AiSettingsDialog />
-<SnippetsDialog onLoaded={runCurrent} />
+<SnippetsDialog onLoaded={handleWorkspaceLoadedFromTemplate} />
 <GitSyncDialog />

@@ -90,6 +90,15 @@
     }
   }
 
+  function handleSetEntryFile(path: string): void {
+    try {
+      workspaceState.setEntryFile(path);
+      toast.success(`Entry file set to ${path}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   function handleRename(path: string): void {
     const next = window.prompt('Rename file to:', path);
     if (!next || next === path) return;
@@ -163,10 +172,13 @@
     <TreeView
       nodes={treeNodes}
       selectedPath={workspaceState.activeFile}
+      entryFilePath={workspaceState.current.entryFile}
+      isEntryMode={workspaceState.current.executionMode === 'entry'}
       diagnosticsCountByPath={diagCounts}
       gitStatusByPath={gitState.changeStatusByPath}
       onSelect={(path) => workspaceState.setActiveFile(path)}
       onCreateInFolder={(folder) => startCreate(folder)}
+      onSetEntryFile={handleSetEntryFile}
       onRenameFile={handleRename}
       onDeleteFile={handleDelete}
     />

@@ -61,7 +61,7 @@ class ExecutionState {
       let compileFiles = filesMap;
       let compileEntry = ws.entryFile;
 
-      if (ws.mode === 'pseudo-fullstack') {
+      if (ws.executionMode === 'pseudo-fullstack') {
         const virtual = buildPseudoFullstackVirtualFiles(filesMap, currentRoute);
         if (virtual.entryFile) {
           compileFiles = virtual.files;

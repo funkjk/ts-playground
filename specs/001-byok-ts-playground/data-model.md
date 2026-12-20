@@ -24,16 +24,17 @@ erDiagram
 
 ## 2. 主要エンティティ定義
 
-### 2.1 `Workspace`（ワークスペース／スニペット）
-永続化先: IndexedDB（`ts-playground-db` / ストア `workspaces`, スキーマ `v1`）
+### 2.1 `Workspace`（ワークスペース）
+永続化先: IndexedDB（`ts-playground-db` / ストア `workspaces`, スキーマ `v1`）＋ 直前開いていた `activeWorkspaceId` / `activeFile` の同期バックアップ
 
 | フィールド | 型 | 必須 | 説明・バリデーションルール |
 | :--- | :--- | :---: | :--- |
-| `id` | `string` (UUID / preset key) | ○ | 一意識別子 |
+| `id` | `string` (UUID / template key) | ○ | 一意識別子 |
 | `title` | `string` | ○ | 1〜100 文字（空文字不可） |
-| `kind` | `'preset' \| 'local' \| 'git' \| 'draft'` | ○ | 組み込みプリセット／ユーザー保存／Git 連携／自動保存ドラフト |
-| `mode` | `'ts' \| 'react' \| 'vue' \| 'svelte' \| 'pseudo-fullstack'` | ○ | 実行モード（P1 は `'ts'`、P4 で他モードを追加） |
-| `entryFile` | `string` | ○ | エントリポイントの仮想パス（例：`main.ts`、`src/App.tsx`）。`files` 内に存在必須 |
+| `kind` | `'preset' \| 'local' \| 'git' \| 'draft'` | ○ | 読み取り専用テンプレート（`preset`）／ユーザー所有ワークスペース（`local`）／Git 連携（`git`）。旧 `draft` は起動時に `local` へ自動移行 |
+| `executionMode` | `'entry' \| 'pseudo-fullstack'` | ○ | 実行方式（`entry`: `entryFile` 起点の通常実行、`pseudo-fullstack`: `routes/` 起点の疑似 SSR + `/api/*`）。フレームワーク種別（TS/React/Vue/Svelte）は `files` から自動導出 |
+| `mode` | `'ts' \| 'react' \| 'vue' \| 'svelte' \| 'pseudo-fullstack'` | - | 後方互換フィールド（既存 IndexedDB データ移行用、`files` からの自動判定または `executionMode` に同期） |
+| `entryFile` | `string` | ○ | エントリポイントの仮想パス（例：`main.ts`、`src/main.tsx`）。`files` 内に存在必須、ファイルツリーから変更可能 |
 | `files` | `Record<string, VirtualFile>` | ○ | 仮想ファイルマップ。キーは正規化済み相対パス（`..` や先頭 `/` 禁止、最低 1 ファイル） |
 | `gitMeta` | `GitLinkMeta \| null` | - | Git 連携情報（トークン自体は含めない） |
 | `createdAt` | `string` (ISO 8601) | ○ | 作成日時 |

@@ -11,8 +11,14 @@ class UiState {
 
   aiSettingsOpen = $state(false);
   snippetsDialogOpen = $state(false);
+  workspacesDialogTab = $state<'workspaces' | 'templates'>('workspaces');
   gitSyncDialogOpen = $state(false);
   aiInputFocusNonce = $state(0);
+
+  openWorkspacesDialog(tab: 'workspaces' | 'templates' = 'workspaces'): void {
+    this.workspacesDialogTab = tab;
+    this.snippetsDialogOpen = true;
+  }
 
   get theme(): 'dark' | 'light' {
     return this.prefs.theme;

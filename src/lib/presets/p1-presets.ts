@@ -8,6 +8,7 @@ export const P1_PRESETS: Workspace[] = [
     title: 'Zod Schema Validation',
     kind: 'preset',
     mode: 'ts',
+    executionMode: 'entry',
     entryFile: 'main.ts',
     gitMeta: null,
     createdAt: NOW,
@@ -54,6 +55,7 @@ if (!badResult.success) {
     title: 'Date Formatting (date-fns)',
     kind: 'preset',
     mode: 'ts',
+    executionMode: 'entry',
     entryFile: 'main.ts',
     gitMeta: null,
     createdAt: NOW,
@@ -85,6 +87,7 @@ console.table([
     title: 'Async & Strict Types',
     kind: 'preset',
     mode: 'ts',
+    executionMode: 'entry',
     entryFile: 'main.ts',
     gitMeta: null,
     createdAt: NOW,
@@ -131,6 +134,7 @@ for (const res of results) {
     title: 'Canvas Visualization',
     kind: 'preset',
     mode: 'ts',
+    executionMode: 'entry',
     entryFile: 'main.ts',
     gitMeta: null,
     createdAt: NOW,
@@ -162,6 +166,26 @@ bars.forEach((height, idx) => {
 });
 
 console.log("Rendered bar chart on Preview tab!", { bars });
+`,
+      },
+    },
+  },
+  {
+    id: 'preset-empty-ts',
+    title: 'Empty TypeScript',
+    kind: 'preset',
+    mode: 'ts',
+    executionMode: 'entry',
+    entryFile: 'main.ts',
+    gitMeta: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+    files: {
+      'main.ts': {
+        path: 'main.ts',
+        language: 'ts',
+        content: `// Start writing TypeScript here. Any npm import (e.g. "dayjs", "zod") resolves via esm.sh.
+console.log("Hello, ts-playground!");
 `,
       },
     },

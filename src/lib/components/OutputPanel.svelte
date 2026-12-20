@@ -66,7 +66,7 @@
               : 'default',
       },
     ];
-    if (workspaceState.current.mode === 'pseudo-fullstack' || executionState.session.ssrHtml) {
+    if (workspaceState.current.executionMode === 'pseudo-fullstack' || executionState.session.ssrHtml) {
       items.push({ value: 'ssr', label: 'SSR HTML' });
       items.push({
         value: 'api',
@@ -157,7 +157,7 @@
     <div
       class="flex h-full min-h-0 flex-col {uiState.activeOutputTab === 'preview' ? '' : 'hidden'}"
     >
-      {#if workspaceState.current.mode === 'pseudo-fullstack'}
+      {#if workspaceState.current.executionMode === 'pseudo-fullstack'}
         <form
           class="flex shrink-0 items-center gap-1.5 border-b border-border bg-muted/30 px-2 py-1"
           onsubmit={(e) => {

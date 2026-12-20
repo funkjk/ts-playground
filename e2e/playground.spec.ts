@@ -8,6 +8,14 @@ async function replaceEditorContent(page: Page, code: string): Promise<void> {
   await page.keyboard.insertText(code);
 }
 
+async function createWorkspaceFromTemplate(page: Page, templateTitle: string): Promise<void> {
+  await page.getByRole('button', { name: 'New Workspace', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Workspaces & Templates')).toBeVisible();
+  const row = dialog.locator('div.rounded-md.border', { hasText: templateTitle }).first();
+  await row.getByRole('button', { name: 'Create', exact: true }).click();
+}
+
 test.describe('ts-playground E2E', () => {
   test('P1: runs Zod preset, enforces strict iframe isolation, and supports Stop/Reset', async ({
     page,
@@ -50,7 +58,7 @@ test.describe('ts-playground E2E', () => {
     await page.getByRole('button', { name: /Stop \/ Reset/i }).click();
   });
 
-  test('P3: persists edited workspace draft and saved snippets across immediate F5 reload', async ({
+  test('P3: manages multiple persistent workspaces across F5 reload, supports Entry File switch and execution mode toggle', async ({
     page,
   }) => {
     await page.goto('/');
@@ -65,16 +73,59 @@ test.describe('ts-playground E2E', () => {
       timeout: 15_000,
     });
 
-    // Save current workspace as a named snippet and verify it survives reload
-    await page.getByRole('button', { name: /^Snippets$/i }).click();
-    await page.getByPlaceholder('Snippet title...').fill('My F5 Test Snippet');
-    await page.getByRole('button', { name: /Save Current/i }).click();
-    await expect(page.getByText('My F5 Test Snippet').first()).toBeVisible();
+    // Create a second workspace from template -> MUST NOT overwrite the first workspace
+    await createWorkspaceFromTemplate(page, 'Empty TypeScript');
+    await expect(page.locator('.cm-content')).toContainText('Hello, ts-playground!');
+
+    // Switch back to the first workspace via header dropdown -> edits must still be intact
+    const wsSelect = page.getByLabel('Select workspace');
+    const options = await wsSelect.locator('optgroup option').all();
+    expect(options.length).toBe(2);
+    const zodOptionValue = await wsSelect
+      .locator('optgroup option', { hasText: 'Zod Schema Validation' })
+      .getAttribute('value');
+    expect(zodOptionValue).toBeTruthy();
+    await wsSelect.selectOption(zodOptionValue!);
+    await expect(page.locator('.cm-content')).toContainText('SURVIVED_F5_RELOAD_CHECK');
+
+    // Ensure Files pane is expanded before creating a second file
+    const filesToggle = page.getByRole('button', { name: 'Files', exact: true });
+    if ((await filesToggle.getAttribute('aria-pressed')) === 'false') {
+      await filesToggle.click();
+    }
+    await page.getByRole('button', { name: 'New file', exact: true }).click();
+    await page.getByPlaceholder('src/example.ts').fill('alt.ts');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await replaceEditorContent(page, 'console.log("RAN_FROM_ALT_ENTRY");\n');
+
+    // Right-click alt.ts in TreeView and set as Entry File
+    await page.getByRole('treeitem').filter({ hasText: 'alt.ts' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Set as Entry File' }).click();
+    await expect(page.getByRole('treeitem').filter({ hasText: 'alt.ts' })).toContainText('ENTRY');
+
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
+    await expect(page.getByRole('tabpanel').getByText('RAN_FROM_ALT_ENTRY')).toBeVisible({
+      timeout: 15_000,
+    });
+
+    // Toggle execution mode badge Entry <-> Fullstack
+    const modeToggle = page.getByRole('button', { name: 'Toggle execution mode' });
+    await expect(modeToggle).toContainText('Entry');
+    await modeToggle.click();
+    await expect(modeToggle).toContainText('Fullstack');
+    await modeToggle.click();
+    await expect(modeToggle).toContainText('Entry');
+
+    // Rename workspace in Workspaces dialog and verify it survives F5 reload
+    await page.getByRole('button', { name: /^Workspaces$/i }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /Rename Zod Schema Validation/ }).click();
+    await dialog.locator('input').first().fill('My Persistent Workspace');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dialog.getByText('My Persistent Workspace')).toBeVisible();
 
     await page.reload();
-    await page.getByRole('button', { name: /^Snippets$/i }).click();
-    await page.getByRole('button', { name: /Saved \(1\)/ }).click();
-    await expect(page.getByRole('dialog').getByText('My F5 Test Snippet')).toBeVisible();
+    await expect(page.getByLabel('Select workspace')).toContainText('My Persistent Workspace');
   });
 
   test('P3: shows real-time oxc diagnostics, secret leak guard, diff preview, and 1-click Undo', async ({
@@ -239,7 +290,7 @@ test.describe('ts-playground E2E', () => {
     const frame = page.frameLocator('iframe[title="Isolated TypeScript Sandbox Preview"]');
 
     // 1. React + Zustand (verifies single shared React instance with zustand)
-    await page.getByLabel('Select preset').selectOption('preset-react-zustand');
+    await createWorkspaceFromTemplate(page, 'React + Zustand Counter');
     await page.getByRole('tab', { name: /^Preview$/i }).click();
     await expect(frame.getByText('React + Zustand Multi-File Demo')).toBeVisible({ timeout: 30_000 });
     await frame.getByRole('button', { name: '+1' }).click();
@@ -248,7 +299,7 @@ test.describe('ts-playground E2E', () => {
     await expect(page.getByRole('tabpanel').getByText('[runtime-error]')).toHaveCount(0);
 
     // 2. Vue 3 SFC
-    await page.getByLabel('Select preset').selectOption('preset-vue-sfc');
+    await createWorkspaceFromTemplate(page, 'Vue 3 SFC Interactive Card');
     await page.getByRole('tab', { name: /^Preview$/i }).click();
     await expect(frame.getByText('Vue 3 SFC (3 items)')).toBeVisible({ timeout: 30_000 });
     await frame.getByPlaceholder('Add a tag...').fill('Pinia');
@@ -258,7 +309,7 @@ test.describe('ts-playground E2E', () => {
     await expect(page.getByRole('tabpanel').getByText('[runtime-error]')).toHaveCount(0);
 
     // 3. Svelte 5 Runes
-    await page.getByLabel('Select preset').selectOption('preset-svelte5-runes');
+    await createWorkspaceFromTemplate(page, 'Svelte 5 Runes Multi-File');
     await page.getByRole('tab', { name: /^Preview$/i }).click();
     await expect(frame.getByText('Svelte 5 Runes in Sandbox')).toBeVisible({ timeout: 30_000 });
     await frame.getByRole('button', { name: 'Increment' }).click();
@@ -270,7 +321,7 @@ test.describe('ts-playground E2E', () => {
   test('P4: runs Pseudo Fullstack preset (SSR HTML + isolated /api/items)', async ({ page }) => {
     await page.goto('/');
 
-    await page.getByLabel('Select preset').selectOption('preset-pseudo-fullstack');
+    await createWorkspaceFromTemplate(page, 'Pseudo Fullstack (SSR + /api/items)');
     await expect(page.getByText('routes/+page.tsx').first()).toBeVisible();
 
     // Switch to SSR HTML tab and verify actual rendered SSR HTML was captured
