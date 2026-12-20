@@ -8,6 +8,7 @@
   import Textarea from '$lib/components/ui/textarea/Textarea.svelte';
   import Switch from '$lib/components/ui/switch/Switch.svelte';
   import type { AiProviderId } from '$lib/types/domain';
+  import { AI_RESPONSE_LANGUAGE_OPTIONS, detectBrowserLanguageName } from '$lib/ai/language';
   import { CURATED_BROWSER_MODELS } from '$lib/ai/providers/browser-local';
   import { AI_ADAPTERS, aiState } from '$lib/state/ai.svelte';
   import { uiState } from '$lib/state/ui.svelte';
@@ -18,6 +19,8 @@
   let draftApiKey = $state('');
   let draftPersistKey = $state(false);
   let draftAutoApply = $state(false);
+  let draftResponseLanguage = $state('auto');
+  const detectedBrowserLanguage = detectBrowserLanguageName();
 
   let skillMarkdown = $state(`---\nname: my-skill\ndescription: Custom instructions for TypeScript refactoring.\n---\n\nAlways prefer explicit return types and concise helper functions.\n`);
 
@@ -28,6 +31,7 @@
       draftApiKey = aiState.apiKey;
       draftPersistKey = aiState.config.secretStorageMode === 'persistent';
       draftAutoApply = aiState.autoApply;
+      draftResponseLanguage = aiState.responseLanguage;
       void aiState.refreshBrowserCacheSummary();
     }
   });
@@ -50,6 +54,7 @@
       draftApiKey,
     );
     aiState.setAutoApply(draftAutoApply);
+    aiState.setResponseLanguage(draftResponseLanguage);
     toast.success('AI settings saved in browser.');
     uiState.aiSettingsOpen = false;
   }
@@ -215,6 +220,19 @@
           <Switch bind:checked={draftPersistKey} aria-label="Persist API key in localStorage" />
         </div>
       {/if}
+
+      <label class="block space-y-1">
+        <span class="font-medium text-foreground">Response Language</span>
+        <select
+          bind:value={draftResponseLanguage}
+          class="flex h-8 w-full rounded-md border border-input bg-background px-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="auto">Auto (Browser default: {detectedBrowserLanguage})</option>
+          {#each AI_RESPONSE_LANGUAGE_OPTIONS as opt (opt.value)}
+            <option value={opt.value}>{opt.label}</option>
+          {/each}
+        </select>
+      </label>
 
       <div class="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-2">
         <div>

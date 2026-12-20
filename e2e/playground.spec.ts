@@ -120,9 +120,21 @@ test.describe('ts-playground E2E', () => {
     await expect(autoApplyBtn).toHaveAttribute('aria-pressed', 'true');
     await expect(autoApplyBtn).toContainText('ON');
 
+    // Configure Response Language in AI Settings and verify it is injected into system prompt
+    await page.getByRole('button', { name: /AI Settings/i }).first().click();
+    const langSelect = page.getByLabel('Response Language');
+    await expect(langSelect).toHaveValue('auto');
+    await langSelect.selectOption('Japanese');
+    await page.getByRole('button', { name: 'Save Settings' }).click();
+
     await replaceEditorContent(page, 'console.log("ORIGINAL_BEFORE_AUTO_APPLY");\n');
 
+    let capturedSystemPrompt = '';
     await page.route('http://localhost:11434/v1/chat/completions', async (route) => {
+      const body = route.request().postDataJSON() as {
+        messages?: Array<{ role: string; content: string }>;
+      };
+      capturedSystemPrompt = body.messages?.find((m) => m.role === 'system')?.content ?? '';
       const sse = [
         'data: {"choices":[{"delta":{"content":"Updated code:\\n```ts\\nconsole.log(\\"AUTO_APPLIED_ONLY\\");\\n```"}}]}',
         'data: [DONE]',
@@ -138,8 +150,9 @@ test.describe('ts-playground E2E', () => {
     await aiInput.fill('Update log message');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
 
-    // Editor should automatically update with proposed code
+    // Editor should automatically update with proposed code and system prompt included Japanese instruction
     await expect(page.locator('.cm-content')).toContainText('AUTO_APPLIED_ONLY', { timeout: 15_000 });
+    expect(capturedSystemPrompt).toContain('Always respond in Japanese');
     await expect(page.getByRole('button', { name: 'Applied', exact: true })).toBeVisible();
 
     // Must NOT auto-run

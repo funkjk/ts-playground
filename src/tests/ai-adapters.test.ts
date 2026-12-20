@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { classifyAiError, formatHttpError, parseSseStream } from '$lib/ai/errors';
+import {
+  buildResponseLanguageInstruction,
+  detectBrowserLanguageName,
+  resolveResponseLanguage,
+} from '$lib/ai/language';
 import { extractCodePatches } from '$lib/ai/patch-extractor';
 import { streamOpenAiCompatible } from '$lib/ai/providers/openai';
 import { DEFAULT_PREFS } from '$lib/storage/prefs';
@@ -109,7 +114,18 @@ describe('AI adapters error classification & SSE parsing', () => {
     expect(patches[1]?.filePath).toBe('main.ts');
   });
 
-  it('defaults AI Auto-Apply preference to opt-in OFF', () => {
+  it('defaults AI Auto-Apply preference to opt-in OFF and response language to auto', () => {
     expect(DEFAULT_PREFS.ai.autoApply).toBe(false);
+    expect(DEFAULT_PREFS.ai.responseLanguage).toBe('auto');
+  });
+
+  it('resolves response language from browser locale when set to auto or explicit override', () => {
+    expect(detectBrowserLanguageName('ja-JP')).toBe('Japanese');
+    expect(detectBrowserLanguageName('en-US')).toBe('English');
+    expect(detectBrowserLanguageName('zh-TW')).toBe('Traditional Chinese');
+    expect(detectBrowserLanguageName('zh-CN')).toBe('Simplified Chinese');
+    expect(resolveResponseLanguage('auto', 'ja-JP')).toBe('Japanese');
+    expect(resolveResponseLanguage('English', 'ja-JP')).toBe('English');
+    expect(buildResponseLanguageInstruction('auto', 'ja-JP')).toContain('Always respond in Japanese');
   });
 });

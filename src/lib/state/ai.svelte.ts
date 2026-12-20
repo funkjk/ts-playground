@@ -11,6 +11,7 @@ import {
 } from '$lib/types/domain';
 import type { AiChatMessage, AiProviderAdapter } from '$lib/ai/types';
 import { classifyAiError } from '$lib/ai/errors';
+import { buildResponseLanguageInstruction } from '$lib/ai/language';
 import { geminiAdapter } from '$lib/ai/providers/gemini';
 import { openaiAdapter } from '$lib/ai/providers/openai';
 import { anthropicAdapter } from '$lib/ai/providers/anthropic';
@@ -62,6 +63,7 @@ class AiState {
 
   apiKey = $state<string>(loadSecret(`ai:${uiState.prefs.ai.providerId}`));
   autoApply = $state<boolean>(uiState.prefs.ai.autoApply);
+  responseLanguage = $state<string>(uiState.prefs.ai.responseLanguage || 'auto');
   browserModelStatusText = $state<string>('');
 
   contextSelection = $state<AiContextSelection>({
@@ -138,6 +140,11 @@ class AiState {
 
   setAutoApply(enabled: boolean): void {
     this.autoApply = enabled;
+    this.persistConfig();
+  }
+
+  setResponseLanguage(language: string): void {
+    this.responseLanguage = language.trim() || 'auto';
     this.persistConfig();
   }
 
@@ -260,7 +267,7 @@ class AiState {
     const activeSkills = Array.from(new Set([...(options?.explicitSkills ?? []), ...slashSkills]));
 
     const systemPrompt = buildSystemPromptWithSkills({
-      basePrompt: BASE_SYSTEM_PROMPT,
+      basePrompt: `${BASE_SYSTEM_PROMPT}\n${buildResponseLanguageInstruction(this.responseLanguage)}`,
       agentsMd: this.discoveredWorkspace.agentsMd,
       availableSkills: this.allSkills,
       invokedSkillNames: activeSkills,
@@ -396,6 +403,7 @@ class AiState {
       model: this.config.model,
       secretStorageMode: this.config.secretStorageMode as SecretStorageMode,
       autoApply: this.autoApply,
+      responseLanguage: this.responseLanguage,
     };
     uiState.persist();
   }

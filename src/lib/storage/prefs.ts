@@ -19,6 +19,7 @@ export interface StoredAiPrefs {
   model: string;
   secretStorageMode: SecretStorageMode;
   autoApply: boolean;
+  responseLanguage: string;
 }
 
 export interface StoredGitPrefs {
@@ -55,6 +56,7 @@ export const DEFAULT_PREFS: AppPrefs = {
     model: 'qwen2.5-coder:7b',
     secretStorageMode: 'session',
     autoApply: false,
+    responseLanguage: 'auto',
   },
   git: {
     provider: 'github',
