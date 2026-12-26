@@ -2,6 +2,8 @@
 
 [English](./README.md) | [日本語](./README.ja.md)
 
+**ライブデモ（GitHub Pages）:** https://funkjk.github.io/ts-playground/
+
 > **バックエンド不要・Bring Your Own AI（BYOK）型の TypeScript ＆マルチフレームワーク Playground。Svelte 5・TypeScript・Tailwind CSS v4（`shadcn-svelte`）・`esbuild-wasm`・自前 `oxc` Rust/WebAssembly コアで構築し、100% ブラウザ上（GitHub Pages）で動作します。**
 
 ---

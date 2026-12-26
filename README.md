@@ -2,6 +2,8 @@
 
 [English](./README.md) | [日本語](./README.ja.md)
 
+**Live Demo:** https://funkjk.github.io/ts-playground/
+
 > **A zero-backend, Bring-Your-Own-AI (BYOK) TypeScript & Multi-Framework Playground running 100% in the browser—built with Svelte 5, TypeScript, Tailwind CSS v4 (`shadcn-svelte`), `esbuild-wasm`, and a custom `oxc` Rust/WebAssembly core.**
 
 ---
